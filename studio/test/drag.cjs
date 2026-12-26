@@ -12,9 +12,17 @@ const bundle = es.buildSync({
     contents: `
 import React from 'react'
 import {createRoot} from 'react-dom/client'
-import {PageStudio} from '.'
-import config from './dist/studio/src/carousel.json'
-createRoot(document.querySelector('main')).render(<PageStudio area="home" request={async(m,p,data)=>{if(m==='post') window.saved=data;return p.includes('catalog')?[config]:[]}} previewUrl="/preview/?live=1"/>)
+import {VisualDesign} from '.'
+const config = ${JSON.stringify(require('./carousel.json'))}
+const widgets = [{en:config.type, name:config.name, schema:config.fields,
+  data:Object.fromEntries(config.fields.map(f=>[f.key,f.default]))}]
+function Host(){
+  const [title,setTitle]=React.useState('')
+  return <VisualDesign open title={title} onTitleChange={setTitle} initialWidgets={widgets}
+    template={[]} previewUrl="/preview/?live=1" onCancel={()=>{}}
+    onOk={items=>{window.saved={title,blocks:items.map(({name,data})=>({type:name,props:data}))}}}/>
+}
+createRoot(document.querySelector('main')).render(<Host/>)
 `,
     resolveDir: dir,
     loader: 'jsx',
@@ -57,7 +65,6 @@ createRoot(document.querySelector('main')).render(<PageStudio area="home" reques
   });
   try {
     await page.goto('https://studio.invalid/');
-    await page.locator('button').first().click();
     await page.getByPlaceholder('请输入模版名称').fill('轮播测试');
     const frame = page.frameLocator('iframe');
     const tile = page.locator('.drag-box').first();
