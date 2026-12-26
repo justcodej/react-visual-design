@@ -15,14 +15,13 @@ const Drag: FC<PropsWithChildren<DragTypes>> = ({
   onDragEnd,
 }) => {
   const handleDragStart = (widgetName: string, e: DragEvent<HTMLDivElement>) => {
-    e.dataTransfer.dropEffect = 'move';
+    e.dataTransfer.effectAllowed = 'copy';
+    e.dataTransfer.setData('text/plain', 'visual-design:' + widgetName);
     e.dataTransfer.setData('widgetName', widgetName);
     onDragStart?.(e);
   };
 
   const handleDragEnd = (e: DragEvent<HTMLDivElement>) => {
-    e.dataTransfer.effectAllowed = 'none';
-    e.dataTransfer.clearData();
     onDragEnd?.(e);
   };
 
@@ -32,7 +31,7 @@ const Drag: FC<PropsWithChildren<DragTypes>> = ({
         <div
           className="drag-box"
           draggable
-          key={index}
+          key={item.en}
           onDragStart={(e: DragEvent<HTMLDivElement>) => handleDragStart(item.en, e)}
           onDragEnd={(e: DragEvent<HTMLDivElement>) => handleDragEnd(e)}
         >

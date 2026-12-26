@@ -1,25 +1,14 @@
 # @whletsgo/page-studio
 
-管理端使用 React 18、Ant Design 5，服务端从独立入口加载 NestJS、TypeORM 和 MySQL。两个入口各自只需要对应的宿主依赖。
+React 拖拽装修组件，支持 JSON 动态表单、组件排序和 iframe 预览。安装 `npm i @whletsgo/page-studio`，宿主提供 React、React DOM、Ant Design 5 和请求函数。
 
-## NestJS
+## 编辑器来源
 
-安装 `npm i @whletsgo/page-studio`，在宿主应用配置默认 TypeORM 数据源。开启 autoLoadEntities，或者手动注册 Catalog 和 Page。关闭自动建表时，先执行随包提供的 schema.sql。首次启动初始化轮播表单。
+PageStudio 负责模版表格与接口适配，编辑时挂载本仓库 packages/design/src/VisualDesign。可单独导入 VisualDesign。左侧 CompositePanel 通过 components/Drag 写入 widgetName，ComponentTreeWidget 将 selectedList、activeIndex 和预览状态同步到 H5。右侧 SettingsPanel 使用 Formily 表单，切换组件、拖入和保存前执行校验。保存时将编辑数据转换成 blocks。
 
-```ts
-import { PageModule } from '@whletsgo/page-studio/server'
-import { UseGuards } from '@nestjs/common'
+在独立预览站构建 H5 后，可在 studio 目录执行 `pnpm test:drag`。测试运行 Chrome 并直接加载生产构建产物，无需启动开发服务。可通过 PREVIEW_DIST 指定预览构建目录。
 
-PageModule.register({
-  adminPath: 'admin/v1/design',
-  clientPath: 'client/v1/design',
-  authorize: (area, write) => UseGuards(AdminGuard),
-})
-```
-
-authorize 是必传的方法装饰器工厂，需使用宿主管理员鉴权。可将守卫依赖传入 imports 和 providers。area 为 home、custom 或 widgets。write 表示写操作。
-
-客户端 GET /client/v1/design/home 获取已启用首页，未启用返回 null。GET /client/v1/design/:id 获取指定页面。保存立即生效，所有已保存页面均可通过 ID 公开读取，请勿存入私密数据。
+## 接口约定
 
 管理端相对路径如下。
 
@@ -37,11 +26,11 @@ import { PageStudio } from '@whletsgo/page-studio'
   area="home"
   request={async (method, path, data) =>
     (await api.request({method, url: '/design/' + path, data})).data}
-  previewUrl="https://your-h5.example/#/pages-sub/design/index?live=1"
-  pageUrl={id => 'https://your-h5.example/#/pages-sub/design/index?id=' + id}
+  previewUrl="https://your-h5.example/?live=1"
+  pageUrl={id => 'https://your-h5.example/?id=' + id}
 />
 ```
 
 api 为宿主已鉴权的请求实例。request 返回解包后的数组或对象。images(urls, change, max) 可以接入文件选择器，resolveImage(url) 将图片地址转换为可访问的 URL。未配置预览地址时内置本地预览。
 
-H5 页面使用 @whletsgo/page-uni 渲染，监听来自指定管理域名和父窗口的 design:update 消息，读取 event.data.blocks。注册监听后向管理端发送 {type:'design:ready'}。禁止使用通配来源。组件表单初始值见 src/carousel.json，来源为组件库 defaults/carousel.json。更新后只影响新部署，已有数据库通过组件中心维护。
+H5 页面使用 @whletsgo/page-uni 渲染，监听来自指定管理域名和父窗口的 design:update 消息，读取 event.data.blocks。注册监听后向管理端发送 {type:'design:ready'}。禁止使用通配来源。组件表单初始值见 src/carousel.json，来源为组件库 defaults/carousel.json。拖入时使用组件中心返回的字段默认值。

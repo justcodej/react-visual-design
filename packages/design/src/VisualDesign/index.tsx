@@ -1,10 +1,11 @@
 import React from 'react';
-import { request } from '@kp-react-visual-design/utils';
-import { createForm, Form, onFormInputChange, onFieldValueChange } from '@formily/core';
-import { Button, message, ConfigProvider } from 'antd';
-import zhCN from 'antd/es/locale/zh_CN';
-import { CSSTransition } from 'react-transition-group';
+import { createForm, onFormValuesChange } from '@formily/core';
+import { Button, ConfigProvider, Input, message } from 'antd';
+import zhCN from 'antd/lib/locale/zh_CN';
 import { CloudUploadOutlined } from '@ant-design/icons';
+import { CSSTransition } from 'react-transition-group';
+import { SettingsAnimationStyled } from '../global.styled';
+import { rules } from './SettingsPanel/schema-field';
 import BasisLayout from './BasisLayout';
 import CompositePanel from './CompositePanel';
 import SettingsPanel from './SettingsPanel';
@@ -16,283 +17,256 @@ import VisualDesignContext, {
   MessageEventDataProps,
   VisualDesignProps,
   SelectedItemTypes,
-  WidgetTypes,
 } from './context';
-import _ from 'lodash';
-import { v4 } from 'uuid';
-import { SettingsAnimationStyled } from '../global.styled';
 import { ModalStyled } from './index.styled';
 
+const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
+
 class VisualDesign extends React.Component<VisualDesignProps, VisualDesignStateTypes> {
-  constructor(props: any) {
-    super(props);
-    this.state = {
-      ...initialState,
-      formData: createForm(),
-    };
-  }
+  private sequence = 0;
+  private checking = false;
+  private settings = React.createRef<HTMLDivElement>();
+  private disposed = false;
 
-  static defaultProps = {
-    record: {},
-    open: false,
-    className: '',
-    onOk: () => {},
-    onCancel: () => {},
-    afterClose: () => {},
-    template: [],
-    loading: true,
-    headers: {},
-    queryApi: {
-      query: '',
-      category: '',
-      shop: '',
-      commodity: '',
-      pindao: '',
-    },
-    appCode: 'blm',
-  };
+  private fields = (item: SelectedItemTypes) =>
+    this.props.initialWidgets.find((w) => w.en === item.name)?.schema ?? [];
 
-  componentDidMount() {
-    const domain = process.env.NODE_ENV === 'development' ? location.hostname : `justcodej.github.io`;
-    document.domain = domain;
-    this.fetchIntialWidgets();
-  }
+  private values = (item: SelectedItemTypes) =>
+    clone({
+      ...Object.fromEntries(this.fields(item).map((f) => [f.key, f.default])),
+      ...item.data,
+    });
 
-  /**
-   * 设置初始模版、表单数据
-   */
-  fetchIntialWidgets = async () => {
-    try {
-      const { headers, queryApi, template = [] } = this.props;
-      this.setState({ loading: true });
-      const {
-        data,
-        code,
-        message: msg,
-      } = await request.post(queryApi.query, {
-        data: {},
-        headers,
-      });
-      if (code !== 0) return message.error(msg);
-      const header = data.components.find((item: WidgetTypes) => item.en === 'Header');
-      if (template.length === 0) {
-        this.setState(
-          {
-            selectedList: [{ id: v4(), name: 'Header', data: header?.data }],
-            schema: header?.schema,
-            initialWidgets: data.components,
-            loading: false,
-          },
-          this.createFormData,
-        );
-      } else {
-        this.setState(
-          {
-            schema: header?.schema,
-            selectedList: template,
-            initialWidgets: data.components,
-            loading: false,
-          },
-          this.createFormData,
-        );
-      }
-    } catch (err) {
-      console.log(err);
-    }
-  };
-
-  /**
-   * 通过postMessage修改state之后必须调用此函数，不然存在state滞后的问题
-   * @param
-   * @return viod
-   */
-  createFormData = () => {
-    const { selectedList, activeIndex } = this.state;
-    const self = this;
-    const newFormData = createForm({
-      initialValues: selectedList[activeIndex]?.data,
-      effects() {
-        onFormInputChange((form: Form) => {
-          const list = _.cloneDeep(selectedList);
-          if (!list[activeIndex]) return;
-          list[activeIndex].data = _.cloneDeep(form.values);
-          self.setState({ selectedList: list });
-        });
-
-        onFieldValueChange('basicAttribute.priceType', (field, form) => {
-          const list = _.cloneDeep(selectedList);
-          if (!list[activeIndex]) return;
-          list[activeIndex].data = _.cloneDeep(form.values);
-          self.setState({ selectedList: list });
+  private formFor = (active: SelectedItemTypes) => {
+    const form = createForm({
+      initialValues: this.values(active),
+      effects: () => {
+        onFormValuesChange((form) => {
+          const data = clone(form.values);
+          this.setState((prev) => ({
+            selectedList: prev.selectedList.map((item) =>
+              item.id === active.id ? { ...item, data } : item,
+            ),
+          }));
         });
       },
     });
-    this.setState({ formData: newFormData });
+    return form;
+  };
+  state: VisualDesignStateTypes = { ...initialState, selectedList: clone(this.props.template) };
+
+  componentDidMount() {
+    this.disposed = false;
+    this.createFormData();
+  }
+
+  componentWillUnmount() {
+    this.disposed = true;
+  }
+
+  createFormData = () => {
+    const active = this.state.selectedList[this.state.activeIndex];
+    this.setState({ formData: active ? this.formFor(active) : undefined });
   };
 
-  onChangeState = async (state: Partial<VisualDesignStateTypes>) => {
-    this.setState({ ...this.state, ...state }, this.createFormData);
-  };
-
-  onClickEditItem = async (dataMessage: MessageEventDataProps) => {
-    try {
-      await this.state.formData?.submit();
-      this.setState(dataMessage, this.createFormData);
-    } catch (err) {
-      if (Array.isArray(err)) {
-        message.error(err[0].messages[0]);
-      }
-      Promise.reject(err);
+  // Use the same Formily rules for saved blocks which have not been opened yet.
+  private async validateItem(index: number) {
+    const { activeIndex, formData, selectedList } = this.state;
+    const item = selectedList[index];
+    if (!item) return true;
+    const mounted = activeIndex === index && formData && !this.state.isPreviewing;
+    const form = mounted ? formData : createForm({ initialValues: this.values(item) });
+    if (!mounted) {
+      for (const field of this.fields(item))
+        form.createField({ name: field.key, validator: rules(field) });
     }
-  };
-
-  onClickDelete = (dataMessage: MessageEventDataProps) => {
-    this.setState(dataMessage, this.createFormData);
-  };
-
-  onDropAddItem = async (dataMessage: MessageEventDataProps) => {
     try {
-      await this.state.formData?.submit();
-      let { activeIndex, widgetName, selectedList, schema, defaultData } = dataMessage;
-
-      const newSelectedList = _.cloneDeep(selectedList);
-      const id = v4();
-      const initialData: SelectedItemTypes = {
-        id,
-        name: widgetName,
-        data: defaultData,
+      await form.submit();
+      return true;
+    } catch (error) {
+      if (this.disposed) return false;
+      if (!Array.isArray(error)) {
+        message.error('表单校验失败，请检查组件配置');
+        return false;
+      }
+      const showErrors = () => {
+        this.state.formData?.submit().catch(() => {});
+        requestAnimationFrame(() =>
+          this.settings.current
+            ?.querySelector('[class*="-error-help"]')
+            ?.scrollIntoView({ block: 'nearest' }),
+        );
       };
-
-      if (newSelectedList.length && widgetName === 'FooterNav') {
-        activeIndex = newSelectedList.length;
-        message.info('「底部导航」已添加至底部');
-      }
-
-      newSelectedList.splice(activeIndex, 0, initialData);
-
-      this.setState(
-        {
-          selectedList: newSelectedList,
-          schema,
-          activeIndex,
-          isPreviewing: false,
-        },
-        this.createFormData,
-      );
-    } catch (err) {
-      if (Array.isArray(err)) {
-        message.error(err[0].messages[0]);
-      }
-      Promise.reject(err);
+      if (!mounted)
+        this.setState(
+          { activeIndex: index, isPreviewing: false, formData: this.formFor(item) },
+          showErrors,
+        );
+      else
+        requestAnimationFrame(() =>
+          this.settings.current
+            ?.querySelector('[class*="-error-help"]')
+            ?.scrollIntoView({ block: 'nearest' }),
+        );
+      message.error({
+        key: 'visual-design-invalid',
+        content: error[0]?.messages?.[0] || '请检查组件配置',
+      });
+      return false;
+    } finally {
+      if (!mounted) form.onUnmount();
     }
-  };
+  }
 
-  handleSubmit = async () => {
-    const { selectedList, formData } = this.state;
-    const { onOk } = this.props;
+  private async validated(action: () => void, all = false) {
+    if (this.checking || this.props.loading) return;
+    this.checking = true;
     try {
-      const hasHeader = selectedList.some((item: SelectedItemTypes) => item.name === 'Header');
-      await formData?.submit();
-      if (!hasHeader) return message.error('必须包含「页面全局配置」');
-      onOk?.(selectedList);
-    } catch (err) {
-      if (Array.isArray(err)) {
-        message.error(err[0].messages[0]);
-      }
-      Promise.reject(err);
+      const { activeIndex, selectedList } = this.state;
+      if (!(await this.validateItem(activeIndex))) return;
+      if (all)
+        for (let i = 0; i < selectedList.length; i++) {
+          if (i !== activeIndex && !(await this.validateItem(i))) return;
+        }
+      if (!this.disposed) action();
+    } finally {
+      this.checking = false;
     }
+  }
+
+  onChangeState = (
+    state: Partial<Pick<VisualDesignStateTypes, 'isDragging' | 'isPreviewing' | 'widgetName'>>,
+  ) => {
+    this.setState((prev) => ({ ...prev, ...state }));
   };
+
+  onClickEditItem = ({ activeIndex }: MessageEventDataProps) => {
+    if (!this.state.selectedList[activeIndex] || activeIndex === this.state.activeIndex) return;
+    return this.validated(() => this.select(this.state.selectedList, activeIndex));
+  };
+
+  private select(selectedList: SelectedItemTypes[], activeIndex: number) {
+    const item = selectedList[activeIndex];
+    this.setState({
+      selectedList,
+      activeIndex,
+      isPreviewing: false,
+      isDragging: false,
+      widgetName: '',
+      formData: item ? this.formFor(item) : undefined,
+    });
+  }
+
+  onClickDelete = ({ activeIndex }: MessageEventDataProps) => {
+    if (this.checking || this.props.loading || !this.state.selectedList[activeIndex]) return;
+    const selectedList = this.state.selectedList.slice();
+    selectedList.splice(activeIndex, 1);
+    this.select(selectedList, 0);
+  };
+
+  onDropAddItem = ({ activeIndex, widgetName }: MessageEventDataProps) => {
+    const widget = this.props.initialWidgets.find(
+      (w) => w.en === widgetName && w.visible !== false,
+    );
+    if (!widget || activeIndex < 0 || activeIndex > this.state.selectedList.length) return;
+    return this.validated(() => {
+      const selectedList = this.state.selectedList.slice();
+      selectedList.splice(activeIndex, 0, {
+        id: 'new-' + ++this.sequence,
+        name: widget.en,
+        data: clone(widget.data),
+      });
+      this.select(selectedList, activeIndex);
+    });
+  };
+
+  onMove = (from: number, to: number) => {
+    const selectedList = this.state.selectedList.slice();
+    if (this.checking || !selectedList[from] || !selectedList[to]) return;
+    const selected = selectedList[this.state.activeIndex];
+    selectedList.splice(to, 0, selectedList.splice(from, 1)[0]);
+    this.setState({ selectedList, activeIndex: selectedList.indexOf(selected), isDragging: false });
+  };
+
+  handleSubmit = () =>
+    this.validated(() => {
+      if (!this.props.title.trim()) {
+        message.error('请输入模版名称');
+        return;
+      }
+      this.props.onOk(this.state.selectedList);
+    }, true);
 
   render() {
-    const {
-      onCancel,
-      onOk,
-      template = [],
-      headers,
-      queryApi,
-      appCode,
-      record,
-      ...rest
-    } = this.props;
-    const {
-      activeIndex,
-      schema,
-      refresh,
-      isDragging,
-      selectedList,
-      isPreviewing,
-      initialWidgets,
-      isOnLoad,
-      loading,
-      widgetName,
-      formData,
-    } = this.state;
-
+    const { title, open, loading, onTitleChange, onCancel, afterClose, initialWidgets } =
+      this.props;
+    const { selectedList, activeIndex, isPreviewing } = this.state;
+    const schema = initialWidgets.find((w) => w.en === selectedList[activeIndex]?.name)?.schema;
     return (
       <ConfigProvider locale={zhCN}>
         <SettingsAnimationStyled />
         <ModalStyled
           width="100vw"
-          {...rest}
+          open={open}
           destroyOnClose
           footer={null}
           closable={false}
           mask={false}
           onCancel={onCancel}
+          afterClose={afterClose}
+          styles={{ content: { padding: 0, borderRadius: 0 } }}
         >
           <VisualDesignContext.Provider
             value={{
-              record,
-              widgetName,
-              loading,
-              isOnLoad,
-              appCode,
-              headers,
-              initialWidgets,
-              formData,
-              isPreviewing,
-              refresh,
+              ...this.props,
+              ...this.state,
               schema,
-              activeIndex,
-              selectedList,
-              queryApi,
-              isDragging,
               onDropAddItem: this.onDropAddItem,
               onClickEditItem: this.onClickEditItem,
               onChangeState: this.onChangeState,
               onClickDelete: this.onClickDelete,
+              onMove: this.onMove,
             }}
           >
             <BasisLayout
               title="VisualDesign"
               actions={
                 <div>
+                  <Input
+                    aria-label="模版名称"
+                    placeholder="请输入模版名称"
+                    maxLength={80}
+                    style={{ width: 260, marginRight: 10 }}
+                    value={title}
+                    onChange={(e) => onTitleChange(e.target.value)}
+                  />
                   <Button style={{ marginRight: 10 }} onClick={onCancel}>
                     关闭
                   </Button>
                   <Button
-                    onClick={this.handleSubmit}
-                    disabled={loading}
-                    loading={loading}
-                    icon={<CloudUploadOutlined />}
                     type="primary"
+                    onClick={this.handleSubmit}
+                    disabled={loading || !selectedList.length}
+                    icon={<CloudUploadOutlined />}
+                    loading={loading}
                   >
                     保存
                   </Button>
                 </div>
               }
             >
-              <CompositePanel></CompositePanel>
+              <CompositePanel />
               <ViewportPanel>
-                <ComponentTreeWidget></ComponentTreeWidget>
+                <ComponentTreeWidget />
               </ViewportPanel>
               <CSSTransition
+                nodeRef={this.settings}
                 in={!isPreviewing}
                 timeout={200}
                 unmountOnExit
                 classNames="settings-transition"
               >
-                <SettingsPanel></SettingsPanel>
+                <SettingsPanel ref={this.settings} />
               </CSSTransition>
             </BasisLayout>
           </VisualDesignContext.Provider>
@@ -301,5 +275,4 @@ class VisualDesign extends React.Component<VisualDesignProps, VisualDesignStateT
     );
   }
 }
-
 export default VisualDesign;

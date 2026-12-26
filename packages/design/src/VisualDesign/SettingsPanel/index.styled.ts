@@ -1,5 +1,5 @@
 import styled, { createGlobalStyle } from 'styled-components';
-import { FormLayout } from '@formily/antd';
+import { FormLayout } from '@formily/antd-v5/lib/form-layout';
 
 export const Wrapper = styled.div`
   width: 500px;

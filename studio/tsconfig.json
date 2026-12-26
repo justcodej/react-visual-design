@@ -8,8 +8,43 @@
     "strict": true,
     "outDir": "dist",
     "skipLibCheck": true,
-    "experimentalDecorators": true,
-    "emitDecoratorMetadata": true
+    "rootDir": "..",
+    "baseUrl": ".",
+    "esModuleInterop": true,
+    "paths": {
+      "react": [
+        "node_modules/@types/react"
+      ],
+      "react/*": [
+        "node_modules/@types/react/*"
+      ],
+      "antd": [
+        "node_modules/antd"
+      ],
+      "styled-components": [
+        "node_modules/styled-components"
+      ],
+      "@formily/core": [
+        "node_modules/@formily/core"
+      ],
+      "@formily/react": [
+        "node_modules/@formily/react"
+      ],
+      "@formily/antd-v5/*": [
+        "node_modules/@formily/antd-v5/*"
+      ],
+      "@ant-design/icons": [
+        "node_modules/@ant-design/icons"
+      ],
+      "antd/*": [
+        "node_modules/antd/*"
+      ],
+      "react-transition-group": [
+        "node_modules/@types/react-transition-group"
+      ]
+    }
   },
-  "include": ["src"]
+  "include": [
+    "src"
+  ]
 }

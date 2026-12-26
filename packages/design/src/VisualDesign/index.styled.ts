@@ -1,7 +1,7 @@
 import styled from 'styled-components';
-import { Modal } from 'antd';
+import { Modal, type ModalProps } from 'antd';
 
-export const ModalStyled = styled(Modal)`
+export const ModalStyled: React.ComponentType<ModalProps> = styled(Modal)`
   top: 0;
   max-width: none;
   padding-bottom: 0;

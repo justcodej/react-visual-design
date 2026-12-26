@@ -9,7 +9,6 @@ export type {
   MessageEventDataProps,
   MessageEventProps,
   WidgetTypes,
-  HeaderTypes,
   VisualDesignProps,
   MessageChildDataProps,
   SelectedItemTypes,

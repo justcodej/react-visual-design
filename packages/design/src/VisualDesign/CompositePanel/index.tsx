@@ -1,90 +1,67 @@
-import React, { FC, useContext, useMemo } from 'react';
+import React from 'react';
 import { Empty } from 'antd';
-import VisualDesignContext, { WidgetTypes } from '../context';
-import { Drag } from '../../components';
+import { useDesign, WidgetTypes } from '../context';
+import Drag from '../../components/Drag';
 import { Wrapper, WidgetItemStyled, CollapseStyled, PanelStyled } from './index.styled';
 
 export type CompositePanelProps = {};
+const groups = [
+  ['business', '业务类'],
+  ['scene', '场景类'],
+  ['functions', '功能类'],
+] as const;
 
-const CompositePanel: FC<CompositePanelProps> = () => {
-  const { onChangeState, initialWidgets, isOnLoad, loading } = useContext(VisualDesignContext);
-
-  const businessWidgets = useMemo(
-    () => initialWidgets.filter((item: WidgetTypes) => item.type === 'business'),
-    [initialWidgets.length],
-  );
-  const sceneWidgets = useMemo(
-    () => initialWidgets.filter((item: WidgetTypes) => item.type === 'scene'),
-    [initialWidgets.length],
-  );
-  const functionsWidgets = useMemo(
-    () => initialWidgets.filter((item: WidgetTypes) => item.type === 'functions'),
-    [initialWidgets.length],
-  );
-
+const CompositePanel: React.FC<CompositePanelProps> = () => {
+  const { initialWidgets, onChangeState } = useDesign();
   return (
     <Wrapper>
       <CollapseStyled defaultActiveKey={['1', '2', '3']}>
-        <PanelStyled header="业务类" key="1">
-          {!!businessWidgets.length ? (
-            <Drag
-              initialList={businessWidgets}
-              render={({ item }: { item: WidgetTypes }) => {
-                return item.visible ? (
-                  <WidgetItemStyled>
-                    <img className="icon" src={item.icon} alt="" />
-                    <div className="name">{item.name}</div>
-                  </WidgetItemStyled>
-                ) : null;
-              }}
-              onDragStart={() => isOnLoad && !loading && onChangeState({ isDragging: true })}
-              onDragEnd={() => isOnLoad && !loading && onChangeState({ isDragging: false })}
-            ></Drag>
-          ) : (
-            <Empty description="暂无数据" />
-          )}
-        </PanelStyled>
-        <PanelStyled header="场景类" key="2">
-          {!!sceneWidgets.length ? (
-            <Drag
-              initialList={sceneWidgets}
-              render={({ item }: { item: WidgetTypes }) => {
-                return (
-                  <WidgetItemStyled>
-                    <img className="icon" src={item.icon} alt="" />
-                    <div className="name">{item.name}</div>
-                  </WidgetItemStyled>
-                );
-              }}
-              onDragStart={() => isOnLoad && !loading && onChangeState({ isDragging: true })}
-              onDragEnd={() => isOnLoad && !loading && onChangeState({ isDragging: false })}
-            ></Drag>
-          ) : (
-            <Empty description="暂无数据" />
-          )}
-        </PanelStyled>
-        <PanelStyled header="功能类" key="3">
-          {!!functionsWidgets.length ? (
-            <Drag
-              initialList={functionsWidgets}
-              render={({ item }: { item: WidgetTypes }) => {
-                return (
-                  <WidgetItemStyled>
-                    <img className="icon" src={item.icon} alt="" />
-                    <div className="name">{item.name}</div>
-                  </WidgetItemStyled>
-                );
-              }}
-              onDragStart={() => isOnLoad && !loading && onChangeState({ isDragging: true })}
-              onDragEnd={() => isOnLoad && !loading && onChangeState({ isDragging: false })}
-            ></Drag>
-          ) : (
-            <Empty description="暂无数据" />
-          )}
-        </PanelStyled>
+        {groups.map(([type, title], index) => {
+          const widgets = initialWidgets.filter(
+            (item) => item.visible !== false && (item.type ?? 'functions') === type,
+          );
+          return (
+            <PanelStyled header={title} key={String(index + 1)}>
+              {widgets.length ? (
+                <Drag
+                  initialList={widgets}
+                  render={({ item }: { item: WidgetTypes }) => (
+                    <WidgetItemStyled>
+                      {item.icon ? (
+                        <img className="icon" src={item.icon} alt="" draggable={false} />
+                      ) : (
+                        <svg
+                          className="icon"
+                          viewBox="0 0 32 32"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.6"
+                          aria-hidden="true"
+                        >
+                          <rect x="6" y="6" width="20" height="20" rx="3" />
+                          <path d="M2 9v14M30 9v14M7 21l6-6 4 4 3-3 5 5" />
+                          <circle cx="20" cy="12" r="1.5" />
+                        </svg>
+                      )}
+                      <div className="name">{item.name}</div>
+                    </WidgetItemStyled>
+                  )}
+                  onDragStart={(e) =>
+                    onChangeState({
+                      isDragging: true,
+                      widgetName: e.dataTransfer.getData('widgetName'),
+                    })
+                  }
+                  onDragEnd={() => onChangeState({ isDragging: false, widgetName: '' })}
+                />
+              ) : (
+                <Empty description="暂无数据" />
+              )}
+            </PanelStyled>
+          );
+        })}
       </CollapseStyled>
     </Wrapper>
   );
 };
-
 export default CompositePanel;

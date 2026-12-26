@@ -1,111 +1,79 @@
-import { createContext } from 'react';
-import { ISchema } from '@formily/react';
-import { Form } from '@formily/core';
-export interface VisualDesignStateTypes {
-  activeIndex: number;
-  schema?: ISchema;
-  isDragging: boolean;
-  selectedList: SelectedItemTypes[];
-  widgetName: string;
-  refresh: number;
-  isPreviewing: boolean;
-  formData?: Form<any>;
-  initialWidgets: WidgetTypes[];
-  headers?: HeaderTypes;
-  isOnLoad: boolean;
-  loading?: boolean;
-  defaultData?: any;
-  record?: any;
+import { createContext, ReactNode, useContext } from 'react';
+import type { Form } from '@formily/core';
+
+export interface Field {
+  key: string;
+  label: string;
+  type: 'images' | 'number' | 'switch' | 'text';
+  default: string | string[] | number | boolean;
+  min?: number;
+  max?: number;
 }
-
-export type MessageChildDataProps = {
-  schema?: ISchema;
-  defaultData?: any;
+export interface WidgetTypes {
+  en: string;
+  type?: 'business' | 'scene' | 'functions';
+  name: string;
+  icon?: string;
+  visible?: boolean;
+  schema: Field[];
+  data: Record<string, any>;
+}
+export type SelectedItemTypes = { id: string; name: string; data: Record<string, any> };
+export type VisualDesignProps = {
+  title: string;
+  open: boolean;
+  loading?: boolean;
+  template: SelectedItemTypes[];
+  initialWidgets: WidgetTypes[];
+  onTitleChange: (value: string) => void;
+  onOk: (selectedList: SelectedItemTypes[]) => void;
+  onCancel: () => void;
+  afterClose?: () => void;
+  previewUrl?: string;
+  pageUrl?: string;
+  resolveImage?: (url: string) => string;
+  images?: (urls: string[], change: (urls: string[]) => void, max: number) => ReactNode;
+};
+export type VisualDesignStateTypes = {
   activeIndex: number;
+  isDragging: boolean;
   widgetName: string;
   selectedList: SelectedItemTypes[];
+  isPreviewing: boolean;
+  formData?: Form;
 };
-
-export type SelectedItemTypes = {
-  id: string | number;
-  data?: any;
-  name: string;
-};
-
-export type VisualDesignProps = {
-  className?: string;
-  onOk?: (selectedList: SelectedItemTypes[]) => void;
-  onCancel?: () => void;
-  afterClose?: () => void;
-  open?: boolean;
-  template?: SelectedItemTypes[];
-  loading?: boolean;
-  headers?: HeaderTypes;
-  queryApi: queryApiProps;
-  appCode: string;
-  record?: any;
-};
-
-export type queryApiProps = {
-  query: string;
-  linktabs: string;
-};
-
-export type ReceiveFnTypes =
-  | 'onChangeState'
-  | 'onDropAddItem'
-  | 'onClickEditItem'
-  | 'onClickDelete';
-
-export type MessageEventDataProps = Pick<
-  VisualDesignStateTypes,
-  'activeIndex' | 'widgetName' | 'selectedList' | 'schema' | 'defaultData'
->;
-
-export type MessageEventProps = {
-  method: ReceiveFnTypes;
-  data: MessageEventDataProps;
-};
-
-export type HeaderTypes = { token: string };
-
-export type WidgetTypes = {
-  visible: boolean;
-  en: string;
-  type: string;
-  name: string;
-  icon: string;
-  hoverIcon: string;
-  data: any;
-  schema: ISchema;
-};
-
-export type VisualDesignContextTypes = VisualDesignStateTypes &
-  Pick<VisualDesignProps, 'queryApi' | 'appCode'> & {
-    onChangeState: (e: Partial<VisualDesignStateTypes>) => void;
-    onDropAddItem?: (e: MessageEventDataProps) => void;
-    onClickEditItem?: (e: MessageEventDataProps) => void;
-    onClickDelete?: (e: MessageEventDataProps) => void;
-  };
-
 export const initialState: VisualDesignStateTypes = {
   activeIndex: 0,
   isDragging: false,
   selectedList: [],
   widgetName: '',
-  refresh: 0,
   isPreviewing: false,
-  initialWidgets: [],
-  isOnLoad: false,
 };
-
-export default createContext<VisualDesignContextTypes>({
-  // Context可能包含props值和state值
-  ...initialState,
-  onChangeState: () => {},
-  queryApi: {
-    query: '',
-    linktabs: '',
-  },
-  appCode: 'blm',
-});
+export type MessageEventDataProps = {
+  activeIndex: number;
+  widgetName?: string;
+  from?: number;
+};
+export type MessageChildDataProps = MessageEventDataProps;
+export type MessageEventProps = {
+  method: 'onDropAddItem' | 'onClickEditItem' | 'onClickDelete' | 'onChangeState';
+  data: MessageEventDataProps;
+};
+export type VisualDesignContextTypes = VisualDesignStateTypes &
+  VisualDesignProps & {
+    schema?: Field[];
+    onChangeState: (
+      state: Partial<Pick<VisualDesignStateTypes, 'isDragging' | 'isPreviewing' | 'widgetName'>>,
+    ) => void;
+    onDropAddItem: (data: MessageEventDataProps) => void;
+    onClickEditItem: (data: MessageEventDataProps) => void;
+    onClickDelete: (data: MessageEventDataProps) => void;
+    onMove: (from: number, to: number) => void;
+  };
+const VisualDesignContext = createContext<VisualDesignContextTypes | null>(null);
+export function useDesign() {
+  const value = useContext(VisualDesignContext);
+  if (!value) throw new Error('Missing VisualDesign provider');
+  return value;
+}
+export default VisualDesignContext;
