@@ -1,0 +1,42 @@
+{
+  "type": "carousel",
+  "name": "图片轮播",
+  "fields": [
+    {
+      "key": "images",
+      "label": "轮播图片",
+      "type": "images",
+      "default": [],
+      "min": 1,
+      "max": 10
+    },
+    {
+      "key": "height",
+      "label": "高度 (rpx)",
+      "type": "number",
+      "default": 360,
+      "min": 120,
+      "max": 1200
+    },
+    {
+      "key": "autoplay",
+      "label": "自动播放",
+      "type": "switch",
+      "default": true
+    },
+    {
+      "key": "interval",
+      "label": "切换间隔 (毫秒)",
+      "type": "number",
+      "default": 3000,
+      "min": 1000,
+      "max": 30000
+    },
+    {
+      "key": "dots",
+      "label": "显示指示点",
+      "type": "switch",
+      "default": true
+    }
+  ]
+}
