@@ -5,6 +5,24 @@ import { Wrapper } from './index.styled';
 
 export type ComponentTreeWidgetProps = {};
 
+// The disconnected canvas uses a fixed 375px viewport.
+function localStyle(style: Record<string, string | number> = {}): React.CSSProperties {
+  const css: Record<string, string | number> = {};
+  for (const [key, value] of Object.entries(style)) {
+    if (
+      !/^(width|height|maxWidth|minHeight|opacity|display|overflow|backgroundColor|padding(Top|Right|Bottom|Left)|margin(Top|Right|Bottom|Left)|border(Width|Style|Color|(Top|Bottom)(Left|Right)Radius))$/.test(
+        key,
+      )
+    )
+      continue;
+    if (typeof value === 'number') css[key] = value;
+    else if (typeof value === 'string')
+      css[key] = value.replace(/^(-?[\d.]+)rpx$/, (_, n) => Number(n) / 2 + 'px');
+  }
+  if (Object.keys(css).some((k) => k.endsWith('Radius'))) css.overflow ??= 'hidden';
+  return css;
+}
+
 const ComponentTreeWidget: React.FC<ComponentTreeWidgetProps> = () => {
   const {
     selectedList,
@@ -65,13 +83,17 @@ const ComponentTreeWidget: React.FC<ComponentTreeWidgetProps> = () => {
     return () => window.removeEventListener('message', onMessage);
   }, [origin, isPreviewing, onDropAddItem, onClickEditItem, onClickDelete, onMove]);
 
-  const list = selectedList.map((item) => ({
-    ...item,
-    data:
-      item.name === 'carousel'
-        ? { ...item.data, images: (item.data.images || []).map(resolve) }
-        : item.data,
-  }));
+  const list = selectedList.map((item) => {
+    const data = { ...item.data };
+    const fields = initialWidgets.find((w) => w.en === item.name)?.schema ?? [];
+    for (const f of fields) {
+      const v = data[f.key];
+      if (f.type === 'images' && Array.isArray(v)) data[f.key] = v.map(resolve);
+      if (f.type === 'entries' && Array.isArray(v))
+        data[f.key] = v.map((entry) => ({ ...entry, icon: entry.icon ? resolve(entry.icon) : '' }));
+    }
+    return { ...item, data };
+  });
   useEffect(() => {
     if (!session) return;
     iframeRef.current?.contentWindow?.postMessage(
@@ -152,15 +174,14 @@ const ComponentTreeWidget: React.FC<ComponentTreeWidgetProps> = () => {
             }}
           >
             {previewUrl && <Tag>本地预览 · 等待 H5 连接</Tag>}
-            {!list.length && (
-              <Empty style={{ paddingTop: 200 }} description="从左侧拖入组件" />
-            )}
+            {!list.length && <Empty style={{ paddingTop: 200 }} description="从左侧拖入组件" />}
             {list.map(({ id, name, data: p }, i) => (
               <div
                 key={id}
                 data-block={id}
                 onClick={() => !isPreviewing && onClickEditItem({ activeIndex: i })}
                 style={{
+                  ...localStyle(p.elementStyle),
                   outline: !isPreviewing && i === activeIndex ? '2px solid #1677ff' : 'none',
                   outlineOffset: -2,
                   borderTop: isDragging && hint === i ? '3px solid #1677ff' : undefined,
@@ -173,12 +194,16 @@ const ComponentTreeWidget: React.FC<ComponentTreeWidgetProps> = () => {
                         {url ? (
                           <img
                             src={url}
-                            style={{ width: '100%', height: p.height / 2, objectFit: 'cover' }}
+                            style={{
+                              width: '100%',
+                              height: localStyle(p.elementStyle).height ?? p.height / 2,
+                              objectFit: 'cover',
+                            }}
                           />
                         ) : (
                           <div
                             style={{
-                              height: p.height / 2,
+                              height: localStyle(p.elementStyle).height ?? p.height / 2,
                               display: 'grid',
                               placeItems: 'center',
                               color: 'white',

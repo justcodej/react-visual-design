@@ -89,6 +89,19 @@ createRoot(document.querySelector('main')).render(<Host/>)
     const field = page.getByPlaceholder('每行一个图片地址');
     const save = page.locator('button:has(.anticon-cloud-upload)');
     const error = page.locator('form').getByText('请至少选择1张轮播图片');
+    const elementTab = page.getByRole('tab', { name: '元素配置' });
+    await elementTab.click();
+    const width = page.getByRole('spinbutton', { name: '宽度', exact: true });
+    await width.fill('600');
+    await width.blur();
+    await page.waitForTimeout(260);
+    assert.equal(
+      await frame
+        .locator('uni-swiper')
+        .first()
+        .evaluate((el) => el.clientWidth),
+      300,
+    );
     await save.click();
     await error.waitFor();
     await drag(tile, items.first(), 25);
@@ -100,6 +113,23 @@ createRoot(document.querySelector('main')).render(<Host/>)
     await error.waitFor();
     assert.equal(await page.evaluate(() => window.saved), undefined);
     if (process.env.CHECK) await page.screenshot({ path: process.env.CHECK });
+    await field.fill('/one.png\n/two.png');
+    const handles = page.locator('.design-sort-grid .design-sort-handle');
+    await handles.nth(1).waitFor();
+    const first = await handles.first().boundingBox(),
+      second = await handles.nth(1).boundingBox();
+    await page.mouse.move(first.x + 6, first.y + 6);
+    await page.mouse.down();
+    await page.mouse.move(first.x + 14, first.y + 6, { steps: 2 });
+    await page.mouse.move(second.x + 6, second.y + 6, { steps: 10 });
+    await page.waitForTimeout(80);
+    assert.match(
+      await handles.nth(1).evaluate((el) => el.closest('.design-sort-row').style.transition),
+      /220ms/,
+    );
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    assert.equal(await field.inputValue(), '/two.png\n/one.png');
     await field.fill('/one.png');
     await page.getByRole('spinbutton').first().fill('90');
     await save.click();
@@ -153,6 +183,8 @@ createRoot(document.querySelector('main')).render(<Host/>)
     const data = await page.evaluate(() => window.saved);
     assert.deepEqual(errors, []);
     console.log(JSON.stringify(data));
+    assert.deepEqual(data.blocks[0].props.elementStyle, { width: '600rpx' });
+    assert.equal(data.blocks[1].props.elementStyle, undefined);
     assert.deepEqual(
       data.blocks.map((x) => x.props.images),
       [['/one.png'], ['/two.png']],

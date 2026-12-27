@@ -89,6 +89,7 @@ class VisualDesign extends React.Component<VisualDesignProps, VisualDesignStateT
         message.error('表单校验失败，请检查组件配置');
         return false;
       }
+      this.setState({ settingsTab: 'fields' });
       const showErrors = () => {
         this.state.formData?.submit().catch(() => {});
         requestAnimationFrame(() =>
@@ -135,7 +136,9 @@ class VisualDesign extends React.Component<VisualDesignProps, VisualDesignStateT
   }
 
   onChangeState = (
-    state: Partial<Pick<VisualDesignStateTypes, 'isDragging' | 'isPreviewing' | 'widgetName'>>,
+    state: Partial<
+      Pick<VisualDesignStateTypes, 'isDragging' | 'isPreviewing' | 'widgetName' | 'settingsTab'>
+    >,
   ) => {
     this.setState((prev) => ({ ...prev, ...state }));
   };
@@ -153,6 +156,7 @@ class VisualDesign extends React.Component<VisualDesignProps, VisualDesignStateT
       isPreviewing: false,
       isDragging: false,
       widgetName: '',
+      settingsTab: 'fields',
       formData: item ? this.formFor(item) : undefined,
     });
   }
@@ -164,6 +168,9 @@ class VisualDesign extends React.Component<VisualDesignProps, VisualDesignStateT
     this.select(selectedList, 0);
   };
 
+  private pinned = (item?: SelectedItemTypes) =>
+    this.props.initialWidgets.some((widget) => widget.pinnedTop && widget.en === item?.name);
+
   onDropAddItem = ({ activeIndex, widgetName }: MessageEventDataProps) => {
     const widget = this.props.initialWidgets.find(
       (w) => w.en === widgetName && w.visible !== false,
@@ -171,6 +178,12 @@ class VisualDesign extends React.Component<VisualDesignProps, VisualDesignStateT
     if (!widget || activeIndex < 0 || activeIndex > this.state.selectedList.length) return;
     return this.validated(() => {
       const selectedList = this.state.selectedList.slice();
+      if (widget.pinnedTop && selectedList.some(this.pinned)) {
+        message.warning('页面已存在置顶组件');
+        return;
+      }
+      if (widget.pinnedTop) activeIndex = 0;
+      else if (this.pinned(selectedList[0])) activeIndex = Math.max(1, activeIndex);
       selectedList.splice(activeIndex, 0, {
         id: 'new-' + ++this.sequence,
         name: widget.en,
@@ -183,6 +196,8 @@ class VisualDesign extends React.Component<VisualDesignProps, VisualDesignStateT
   onMove = (from: number, to: number) => {
     const selectedList = this.state.selectedList.slice();
     if (this.checking || !selectedList[from] || !selectedList[to]) return;
+    if (this.pinned(selectedList[from])) return;
+    if (this.pinned(selectedList[0])) to = Math.max(1, to);
     const selected = selectedList[this.state.activeIndex];
     selectedList.splice(to, 0, selectedList.splice(from, 1)[0]);
     this.setState({ selectedList, activeIndex: selectedList.indexOf(selected), isDragging: false });

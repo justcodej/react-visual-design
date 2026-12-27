@@ -4,8 +4,8 @@ import type { Form } from '@formily/core';
 export interface Field {
   key: string;
   label: string;
-  type: 'images' | 'number' | 'switch' | 'text';
-  default: string | string[] | number | boolean;
+  type: 'images' | 'number' | 'switch' | 'text' | 'target' | 'color' | 'entries' | 'regions';
+  default: string | string[] | number | boolean | Array<Record<string, string | number>>;
   min?: number;
   max?: number;
 }
@@ -15,6 +15,7 @@ export interface WidgetTypes {
   name: string;
   icon?: string;
   visible?: boolean;
+  pinnedTop?: boolean;
   schema: Field[];
   data: Record<string, any>;
 }
@@ -36,6 +37,7 @@ export type VisualDesignProps = {
 };
 export type VisualDesignStateTypes = {
   activeIndex: number;
+  settingsTab: 'fields' | 'element';
   isDragging: boolean;
   widgetName: string;
   selectedList: SelectedItemTypes[];
@@ -44,6 +46,7 @@ export type VisualDesignStateTypes = {
 };
 export const initialState: VisualDesignStateTypes = {
   activeIndex: 0,
+  settingsTab: 'fields',
   isDragging: false,
   selectedList: [],
   widgetName: '',
@@ -63,7 +66,9 @@ export type VisualDesignContextTypes = VisualDesignStateTypes &
   VisualDesignProps & {
     schema?: Field[];
     onChangeState: (
-      state: Partial<Pick<VisualDesignStateTypes, 'isDragging' | 'isPreviewing' | 'widgetName'>>,
+      state: Partial<
+        Pick<VisualDesignStateTypes, 'isDragging' | 'isPreviewing' | 'widgetName' | 'settingsTab'>
+      >,
     ) => void;
     onDropAddItem: (data: MessageEventDataProps) => void;
     onClickEditItem: (data: MessageEventDataProps) => void;

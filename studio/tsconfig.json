@@ -33,6 +33,7 @@
       "@formily/antd-v5/*": [
         "node_modules/@formily/antd-v5/*"
       ],
+      "@dnd-kit/*": ["node_modules/@dnd-kit/*"],
       "@ant-design/icons": [
         "node_modules/@ant-design/icons"
       ],

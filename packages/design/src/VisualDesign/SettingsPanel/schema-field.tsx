@@ -1,4 +1,6 @@
 import React from 'react';
+import { SortableList } from './SortableList';
+import { Collection, collectionError, targetHint, validTarget } from './Collection';
 import { createSchemaField, ISchema } from '@formily/react';
 import { FormItem } from '@formily/antd-v5/lib/form-item';
 import { Switch } from '@formily/antd-v5/lib/switch';
@@ -15,25 +17,70 @@ function Images({
   onChange: (urls: string[]) => void;
   max: number;
 }) {
-  const { images } = useDesign();
-  if (images) return <>{images(value, onChange, max)}</>;
+  const { images, resolveImage } = useDesign();
+  if (max === 1 && images) return <>{images(value, onChange, max)}</>;
+  const add =
+    images && value.length < max
+      ? images(
+          [],
+          (urls) => {
+            if (urls.length) onChange([...value, ...urls].slice(0, max));
+          },
+          max - value.length,
+        )
+      : null;
+  const thumbnails = (
+    <SortableList grid items={value} onChange={onChange} label="图片" tail={add}>
+      {(url, i, handle, remove) => (
+        <div className="design-sort-image">
+          {images ? (
+            images(
+              [url],
+              (urls) => {
+                if (!urls.length) remove();
+                else onChange(value.map((item, n) => (n === i ? urls[0] : item)));
+              },
+              1,
+            )
+          ) : (
+            <img
+              style={{ width: 82, height: 82, objectFit: 'cover', borderRadius: 5 }}
+              draggable={false}
+              src={resolveImage?.(url) || url}
+              alt={'图片 ' + (i + 1)}
+            />
+          )}
+          {value.length > 1 && handle}
+        </div>
+      )}
+    </SortableList>
+  );
+  if (images) return thumbnails;
   return (
-    <Input.TextArea
-      placeholder="每行一个图片地址"
-      value={value.join('\n')}
-      onChange={(e) => onChange(e.target.value ? e.target.value.split('\n') : [])}
-    />
+    <>
+      {value.length > 1 && thumbnails}
+      <Input.TextArea
+        placeholder="每行一个图片地址"
+        value={value.join('\n')}
+        onChange={(e) => onChange(e.target.value ? e.target.value.split('\n') : [])}
+      />
+    </>
   );
 }
 
 const SchemaField: React.FC<{ schema: ISchema }> = createSchemaField({
-  components: { FormItem, Images, Switch, NumberPicker, Input },
+  components: { FormItem, Collection, Images, Switch, NumberPicker, Input },
 });
 export default SchemaField;
 
 export function rules(field: Field) {
   const { type, min, max, label } = field;
   return (value: unknown) => {
+    if (type === 'regions' || type === 'entries')
+      return collectionError(value, type === 'regions', min ?? 0, max ?? 40);
+    if (type === 'target' && !validTarget(value)) return '请输入有效的模板 ID 或小程序路径';
+    if (type === 'color' && (typeof value !== 'string' || !/^#[a-f0-9]{6}$/i.test(value)))
+      return '请输入六位十六进制颜色';
     if (type === 'images') {
       const list = Array.isArray(value) ? value : [];
       if (list.length < (min ?? 0)) return '请至少选择' + min + '张' + label;
@@ -62,12 +109,20 @@ export function rules(field: Field) {
 export function buildSchema(fields: Field[]): ISchema {
   const properties: Record<string, ISchema> = {};
   for (const f of fields) {
-    const component = { images: 'Images', number: 'NumberPicker', switch: 'Switch', text: 'Input' }[
-      f.type
-    ];
+    const collection = f.type === 'entries' || f.type === 'regions';
+    const component = {
+      entries: 'Collection',
+      regions: 'Collection',
+      target: 'Input',
+      color: 'Input',
+      images: 'Images',
+      number: 'NumberPicker',
+      switch: 'Switch',
+      text: 'Input',
+    }[f.type];
     properties[f.key] = {
       type:
-        f.type === 'images'
+        collection || f.type === 'images'
           ? 'array'
           : f.type === 'switch'
             ? 'boolean'
@@ -78,8 +133,17 @@ export function buildSchema(fields: Field[]): ISchema {
       'x-decorator': 'FormItem',
       'x-decorator-props': { asterisk: f.type === 'number' || (f.type === 'images' && !!f.min) },
       'x-component': component,
-      'x-component-props':
-        f.type === 'images' ? { max: f.max ?? 20 } : f.type === 'number' ? { controls: true } : {},
+      'x-component-props': collection
+        ? { regions: f.type === 'regions', max: f.max ?? 40 }
+        : f.type === 'color'
+          ? { type: 'color' }
+          : f.type === 'target'
+            ? { placeholder: targetHint }
+            : f.type === 'images'
+              ? { max: f.max ?? 20 }
+              : f.type === 'number'
+                ? { controls: true }
+                : {},
       'x-validator': rules(f),
     };
   }
